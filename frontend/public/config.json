@@ -1,55 +1,123 @@
 {
   "webhook": {
     "url": "",
-    "username": "GDG on Campus NCU",
-    "avatar": "https://avatars.githubusercontent.com/u/158068822?s=280&v=4"
+    "username": "",
+    "avatar": ""
   },
   "ui": {
-    "appTitle": "Discord Webhook Message Tool",
-    "footerText": "© 2024 Yuan -- Customize for GDSC NCU version.",
+    "appTitle": "Discord Webhook Tool",
+    "footerText": "Discord Webhook Tool",
     "nav": {
-      "home": "Home",
-      "setting": "Setting"
+      "settings": "Settings",
+      "toggleTheme": "Toggle theme"
     },
-    "home": {
-      "contentLabel": "訊息內容 Content",
-      "imagePlaceholder": "圖片 URL",
-      "videoPlaceholder": "影片 URL",
-      "expandShow": "展開",
-      "expandHide": "收起",
-      "expandSuffix": "不常用的欄位",
-      "embedTitlePlaceholder": "嵌入標題",
-      "embedDescriptionPlaceholder": "嵌入描述內容",
-      "embedUrlPlaceholder": "標題點擊後的鏈接",
-      "embedColorPlaceholder": "顏色 (十六進制)",
-      "footerTextPlaceholder": "頁腳文字",
-      "footerIconPlaceholder": "頁腳圖示 URL",
-      "thumbnailPlaceholder": "縮略圖 URL",
-      "authorNamePlaceholder": "作者名稱",
-      "authorUrlPlaceholder": "作者鏈接",
-      "authorIconPlaceholder": "作者頭像 URL",
-      "fieldNamePlaceholder": "字段名稱",
-      "fieldValuePlaceholder": "字段值",
-      "addFieldButton": "新增字段(請展開欄位)",
-      "removeButton": "Remove",
-      "addEmbedButton": "新增 Embed",
-      "submitButton": "發送 Webhook",
-      "missingWebhookAlert": "Webhook URL is empty. Please set it in Settings."
+    "section": {
+      "message": "Message",
+      "embeds": "Embeds",
+      "mentions": "Allowed Mentions",
+      "advanced": "Advanced",
+      "poll": "Poll"
     },
-    "setting": {
-      "title": "Setting",
-      "webhookUrlLabel": "Discord Webhook URL",
-      "webhookUrlPlaceholder": "Enter Discord Webhook URL",
-      "webhookUsernameLabel": "Discord Webhook Username",
-      "webhookUsernamePlaceholder": "Enter Discord Webhook Username",
-      "webhookAvatarLabel": "Discord Webhook Avatar",
-      "webhookAvatarPlaceholder": "Enter Discord Webhook Avatar URL",
-      "checkButton": "Check Settings",
-      "resetButton": "恢復默認 Restore Defaults",
-      "resetConfirm": "確定要恢復為 config.json 的預設值嗎？目前儲存的設定將被清除。",
-      "resetDoneAlert": "已恢復為預設值。",
-      "emptyAlert": "Your discordWebhookUrl is empty, please ensure you input valid url.",
-      "validAlert": "Settings are valid."
+    "editor": {
+      "content": { "placeholder": "What do you want to say?" },
+      "username": { "label": "Username override" },
+      "avatar": { "label": "Avatar URL override" },
+      "tts": { "label": "TTS (text-to-speech)" },
+      "addEmbed": "Add embed",
+      "mentions": {
+        "help": "Controls who/what gets pinged. Uncheck a category to silently mention it. Specific role/user IDs further narrow the allowlist.",
+        "roleIds": "Role IDs (comma-separated)",
+        "userIds": "User IDs (comma-separated)"
+      },
+      "threadId": { "label": "Thread ID (post into existing thread)" },
+      "threadName": { "label": "Thread name (create new thread in forum)" },
+      "flag": {
+        "suppressEmbeds": "Suppress embeds in linked URLs",
+        "silent": "Silent (no notifications)"
+      },
+      "poll": {
+        "on": "Enabled",
+        "off": "Disabled",
+        "question": "Question",
+        "answers": "Answers",
+        "addAnswer": "Add answer",
+        "duration": "Duration (hours, max 768 = 32d)",
+        "multiselect": "Allow multiple selections"
+      },
+      "embed": {
+        "label": "Embed",
+        "remove": "Remove embed",
+        "title": "Title",
+        "description": "Description",
+        "url": "Title URL",
+        "color": "Color",
+        "clearColor": "Clear color",
+        "timestamp": "Timestamp",
+        "author": "Author",
+        "authorName": "Author name",
+        "authorUrl": "Author URL",
+        "authorIconUrl": "Author icon URL",
+        "footer": "Footer",
+        "footerText": "Footer text",
+        "footerIconUrl": "Footer icon URL",
+        "imageUrl": "Image URL",
+        "thumbnailUrl": "Thumbnail URL",
+        "fields": "Fields",
+        "addField": "Add field",
+        "removeField": "Remove field",
+        "fieldName": "Name",
+        "fieldValue": "Value"
+      },
+      "validation": { "title": "Issues" }
+    },
+    "preview": {
+      "title": "Preview",
+      "note": "Approximate Discord rendering",
+      "empty": "No content yet — start typing on the left."
+    },
+    "send": {
+      "button": "Send Webhook",
+      "sending": "Sending…",
+      "ready": "Ready to send.",
+      "errors": "validation error(s) — fix before sending.",
+      "noWebhook": "No webhook URL set — open Settings to add one."
+    },
+    "settings": {
+      "title": "Settings",
+      "webhookUrl": "Discord Webhook URL",
+      "webhookUrlPh": "https://discord.com/api/webhooks/...",
+      "webhookUrlInvalid": "Doesn't look like a valid Discord webhook URL.",
+      "webhookUrlValid": "Webhook ID:",
+      "defaultUsername": "Default username",
+      "defaultAvatar": "Default avatar URL",
+      "theme": "Theme",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "themeSystem": "System",
+      "importExport": "Import / Export payload",
+      "importPh": "Paste a Discord webhook JSON payload to import…",
+      "import": "Import",
+      "export": "Export current",
+      "copy": "Copy",
+      "resetSettings": "Restore default settings (from config.json)",
+      "resetForm": "Clear current message",
+      "resetConfirm": "Restore webhook URL / defaults from config.json?",
+      "resetFormConfirm": "Clear the entire current message? This cannot be undone."
+    },
+    "toast": {
+      "noWebhook": "Webhook URL missing or invalid",
+      "noWebhookBody": "Open Settings → Discord Webhook URL and paste a valid webhook URL.",
+      "fixErrors": "Fix validation errors first",
+      "sendOk": "Message sent",
+      "sendFail": "Discord rejected the message",
+      "networkFail": "Network error",
+      "networkBody": "Request failed before reaching Discord.",
+      "importOk": "Imported payload",
+      "importFail": "Import failed",
+      "copied": "Copied to clipboard",
+      "copyFail": "Copy failed",
+      "settingsReset": "Settings restored",
+      "formCleared": "Message cleared"
     }
   }
 }
