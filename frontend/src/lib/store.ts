@@ -1,5 +1,14 @@
 import { reactive, ref, watch, type InjectionKey, type Ref } from "vue";
-import { buildPayload, type FormState, type FormEmbed } from "./discord";
+import {
+  BUTTON_STYLES,
+  buildPayload,
+  type ButtonStyle,
+  type FormAttachment,
+  type FormButton,
+  type FormComponent,
+  type FormEmbed,
+  type FormState,
+} from "./discord";
 
 // ---- Storage keys ----
 const SETTINGS_KEY = "dc-webhook-ui:settings";
@@ -85,7 +94,39 @@ export function makeForm(): FormState {
       durationHours: 24,
       allowMultiselect: false,
     },
+    components: [],
+    componentsV2: false,
   };
+}
+
+const newId = (prefix: string) =>
+  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+export function makeButton(): FormButton {
+  return {
+    id: newId("b"),
+    style: "link",
+    label: "",
+    url: "",
+    customId: "",
+    disabled: false,
+  };
+}
+
+export function makeActionRow(): FormComponent {
+  return { kind: "action_row", id: newId("ar"), buttons: [makeButton()] };
+}
+
+export function makeTextDisplay(): FormComponent {
+  return { kind: "text_display", id: newId("td"), content: "" };
+}
+
+export function makeSeparator(): FormComponent {
+  return { kind: "separator", id: newId("sep"), divider: true, spacing: 1 };
+}
+
+export function makeAttachment(file: File): FormAttachment {
+  return { id: newId("at"), file, description: "" };
 }
 
 // ---- Persistence helpers ----
@@ -113,12 +154,16 @@ export interface AppStore {
   settings: SettingsState;
   defaults: SettingsState;
   form: FormState;
+  attachments: Ref<FormAttachment[]>;
   theme: Ref<ThemeMode>;
   toasts: Ref<ToastItem[]>;
   showToast: (t: Omit<ToastItem, "id">) => number;
   dismissToast: (id: number) => void;
   resetSettingsToDefaults: () => void;
   resetFormToBlank: () => void;
+  addAttachments: (files: FileList | File[]) => void;
+  removeAttachment: (id: string) => void;
+  clearAttachments: () => void;
   importPayloadJson: (raw: string) => { ok: boolean; error?: string };
   exportPayloadJson: () => string;
   setTheme: (m: ThemeMode) => void;
@@ -145,11 +190,15 @@ export function createStore(config: {
 
   const storedForm = loadJson<Partial<FormState>>(FORM_KEY);
   const form = reactive<FormState>({ ...makeForm(), ...(storedForm ?? {}) });
-  // Ensure poll has correct shape if older snapshot
+  // Ensure shape for fields added in newer versions
   if (!form.poll) form.poll = makeForm().poll;
   if (!Array.isArray(form.poll.answers) || form.poll.answers.length === 0) {
     form.poll.answers = [{ text: "" }, { text: "" }];
   }
+  if (!Array.isArray(form.components)) form.components = [];
+  if (typeof form.componentsV2 !== "boolean") form.componentsV2 = false;
+
+  const attachments = ref<FormAttachment[]>([]);
 
   const theme = ref<ThemeMode>(
     (loadJson<ThemeMode>(THEME_KEY) as ThemeMode) || "system"
@@ -204,11 +253,25 @@ export function createStore(config: {
   const resetFormToBlank = () => {
     const blank = makeForm();
     Object.assign(form, blank);
+    attachments.value = [];
     try {
       localStorage.removeItem(FORM_KEY);
     } catch {
       /* ignore */
     }
+  };
+
+  const addAttachments = (files: FileList | File[]) => {
+    const arr = Array.from(files);
+    for (const f of arr) {
+      attachments.value.push(makeAttachment(f));
+    }
+  };
+  const removeAttachment = (id: string) => {
+    attachments.value = attachments.value.filter((a) => a.id !== id);
+  };
+  const clearAttachments = () => {
+    attachments.value = [];
   };
 
   const importPayloadJson = (raw: string) => {
@@ -289,12 +352,53 @@ export function createStore(config: {
       blank.poll.durationHours = Number(parsed.poll.duration ?? 24) || 24;
       blank.poll.allowMultiselect = !!parsed.poll.allow_multiselect;
     }
+    if (typeof parsed.flags === "number") {
+      blank.componentsV2 = !!(parsed.flags & 32768);
+    }
+    if (Array.isArray(parsed.components)) {
+      const styleByCode: Record<number, ButtonStyle> = {};
+      for (const k of Object.keys(BUTTON_STYLES) as ButtonStyle[]) {
+        styleByCode[BUTTON_STYLES[k]] = k;
+      }
+      blank.components = parsed.components
+        .slice(0, 40)
+        .map((c: any) => {
+          if (c?.type === 1) {
+            const ar = makeActionRow();
+            (ar as any).buttons = Array.isArray(c.components)
+              ? c.components.slice(0, 5).map((b: any) => {
+                  const btn = makeButton();
+                  btn.style = styleByCode[Number(b?.style)] || "link";
+                  btn.label = String(b?.label ?? "");
+                  btn.url = String(b?.url ?? "");
+                  btn.customId = String(b?.custom_id ?? "");
+                  btn.disabled = !!b?.disabled;
+                  return btn;
+                })
+              : [];
+            return ar;
+          }
+          if (c?.type === 10) {
+            const td = makeTextDisplay();
+            (td as any).content = String(c?.content ?? "");
+            return td;
+          }
+          if (c?.type === 14) {
+            const sep = makeSeparator();
+            (sep as any).divider = c?.divider !== false;
+            (sep as any).spacing = c?.spacing === 2 ? 2 : 1;
+            return sep;
+          }
+          return null;
+        })
+        .filter((x: any) => x != null);
+    }
     Object.assign(form, blank);
     return { ok: true };
   };
 
   const exportPayloadJson = (): string =>
-    JSON.stringify(buildPayload(form), null, 2);
+    JSON.stringify(buildPayload(form, attachments.value), null, 2);
 
   const setTheme = (m: ThemeMode) => {
     theme.value = m;
@@ -304,12 +408,16 @@ export function createStore(config: {
     settings,
     defaults,
     form,
+    attachments,
     theme,
     toasts,
     showToast,
     dismissToast,
     resetSettingsToDefaults,
     resetFormToBlank,
+    addAttachments,
+    removeAttachment,
+    clearAttachments,
     importPayloadJson,
     exportPayloadJson,
     setTheme,

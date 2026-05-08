@@ -81,6 +81,55 @@
             </div>
           </div>
 
+          <!-- Attachments -->
+          <div v-if="attachments.length" class="mt-2 grid grid-cols-2 gap-1.5 max-w-[520px]">
+            <div
+              v-for="a in attachments"
+              :key="a.id"
+              class="rounded border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-[#2b2d31]"
+            >
+              <img v-if="isImage(a.file)" :src="urlFor(a.id, a.file)" class="w-full max-h-48 object-cover" alt="" />
+              <div v-else class="p-3 flex items-center gap-2 text-[13px]">
+                <svg class="w-5 h-5 shrink-0 text-zinc-400" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a2 2 0 00-2 2v12a2 2 0 002 2h6a2 2 0 002-2V7.414A2 2 0 0016.414 6L13 2.586A2 2 0 0011.586 2H9z"/></svg>
+                <div class="min-w-0">
+                  <div class="truncate">{{ a.file.name }}</div>
+                  <div class="text-[10px] text-zinc-500">{{ formatBytes(a.file.size) }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Components -->
+          <div v-if="form.components.length" class="mt-2 space-y-1.5 max-w-[520px]">
+            <template v-for="c in form.components" :key="c.id">
+              <!-- Action Row -->
+              <div v-if="c.kind === 'action_row'" class="flex flex-wrap gap-1.5">
+                <a
+                  v-for="b in c.buttons"
+                  :key="b.id"
+                  :href="b.style === 'link' ? b.url || undefined : undefined"
+                  target="_blank"
+                  rel="noopener"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded text-[13px] font-medium transition-colors"
+                  :class="[
+                    btnClass(b.style),
+                    b.disabled ? 'opacity-50 pointer-events-none' : ''
+                  ]"
+                >
+                  <svg v-if="b.style === 'link'" class="w-3 h-3" viewBox="0 0 20 20" fill="currentColor"><path d="M11 3a1 1 0 100 2h2.586l-6.293 6.293a1 1 0 101.414 1.414L15 6.414V9a1 1 0 102 0V4a1 1 0 00-1-1h-5z"/><path d="M5 5a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2v-3a1 1 0 10-2 0v3H5V7h3a1 1 0 000-2H5z"/></svg>
+                  {{ b.label || (b.style === 'link' ? 'Open link' : 'Button') }}
+                </a>
+              </div>
+              <!-- Text Display (CV2) -->
+              <div v-else-if="c.kind === 'text_display'" class="text-[14px] whitespace-pre-wrap break-words">{{ c.content }}</div>
+              <!-- Separator (CV2) -->
+              <div v-else-if="c.kind === 'separator'" :class="c.spacing === 2 ? 'py-2' : 'py-1'">
+                <hr v-if="c.divider" class="border-zinc-300 dark:border-zinc-700" />
+                <div v-else class="h-1"></div>
+              </div>
+            </template>
+          </div>
+
           <!-- Empty state -->
           <p v-if="isEmpty" class="text-[13px] italic text-zinc-400 dark:text-zinc-500">{{ t("preview.empty", "No content yet — start typing on the left.") }}</p>
         </div>
@@ -90,9 +139,9 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, inject, ref } from "vue";
+import { computed, defineComponent, inject, onBeforeUnmount, ref } from "vue";
 import { StoreKey, UiKey } from "@/lib/store";
-import type { FormEmbed } from "@/lib/discord";
+import type { ButtonStyle, FormEmbed } from "@/lib/discord";
 
 export default defineComponent({
   name: "PreviewPane",
@@ -132,11 +181,49 @@ export default defineComponent({
       (e.target as HTMLImageElement).style.display = "none";
     };
 
+    const attachments = computed(() => store.attachments.value);
+    const objectUrls = new Map<string, string>();
+    const isImage = (f: File) => f.type.startsWith("image/");
+    const urlFor = (id: string, f: File) => {
+      let url = objectUrls.get(id);
+      if (!url) {
+        url = URL.createObjectURL(f);
+        objectUrls.set(id, url);
+      }
+      return url;
+    };
+    onBeforeUnmount(() => {
+      objectUrls.forEach((u) => URL.revokeObjectURL(u));
+      objectUrls.clear();
+    });
+    const formatBytes = (n: number) => {
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / 1024 / 1024).toFixed(2)} MB`;
+    };
+
+    const btnClass = (style: ButtonStyle) => {
+      switch (style) {
+        case "link":
+          return "bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300 dark:hover:bg-zinc-600";
+        case "primary":
+          return "bg-accent text-white hover:bg-accent-hover";
+        case "secondary":
+          return "bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100";
+        case "success":
+          return "bg-emerald-600 text-white";
+        case "danger":
+          return "bg-red-600 text-white";
+      }
+    };
+
     const isEmpty = computed(
       () =>
         !form.content &&
         form.embeds.length === 0 &&
-        !(form.poll.enabled && form.poll.question)
+        !(form.poll.enabled && form.poll.question) &&
+        form.components.length === 0 &&
+        attachments.value.length === 0
     );
 
     const nowText = computed(() => {
@@ -154,6 +241,11 @@ export default defineComponent({
 
     return {
       form,
+      attachments,
+      isImage,
+      urlFor,
+      formatBytes,
+      btnClass,
       effectiveUsername,
       effectiveAvatar,
       onAvatarError,

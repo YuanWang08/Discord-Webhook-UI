@@ -17,12 +17,74 @@ export const LIMITS = {
   pollAnswer: 55,
   pollAnswers: 10,
   pollDurationHours: 32 * 24, // 32 days
+  // Attachments (Discord default: 25 MB total, 10 files)
+  attachmentsMax: 10,
+  attachmentTotalBytes: 25 * 1024 * 1024,
+  attachmentDescription: 1024,
+  // Components
+  actionRowsPerMessage: 5,
+  buttonsPerActionRow: 5,
+  buttonLabel: 80,
+  buttonCustomId: 100,
+  textDisplayContent: 4000,
+  componentsV2Total: 40,
 } as const;
 
 export const FLAGS = {
   SUPPRESS_EMBEDS: 1 << 2,
   SUPPRESS_NOTIFICATIONS: 1 << 12,
+  IS_COMPONENTS_V2: 1 << 15,
 } as const;
+
+export const COMPONENT_TYPES = {
+  ACTION_ROW: 1,
+  BUTTON: 2,
+  TEXT_DISPLAY: 10,
+  SEPARATOR: 14,
+} as const;
+
+export const BUTTON_STYLES = {
+  primary: 1,
+  secondary: 2,
+  success: 3,
+  danger: 4,
+  link: 5,
+} as const;
+
+export type ButtonStyle = keyof typeof BUTTON_STYLES;
+
+export interface FormButton {
+  id: string;
+  style: ButtonStyle;
+  label: string;
+  url: string;
+  customId: string;
+  disabled: boolean;
+}
+
+export type FormComponent =
+  | {
+      kind: "action_row";
+      id: string;
+      buttons: FormButton[];
+    }
+  | {
+      kind: "text_display";
+      id: string;
+      content: string;
+    }
+  | {
+      kind: "separator";
+      id: string;
+      divider: boolean;
+      spacing: 1 | 2;
+    };
+
+export interface FormAttachment {
+  id: string;
+  file: File;
+  description: string;
+}
 
 export interface FormField {
   name: string;
@@ -75,6 +137,8 @@ export interface FormState {
   allowedMentionsUsers: string;
   embeds: FormEmbed[];
   poll: FormPoll;
+  components: FormComponent[];
+  componentsV2: boolean;
 }
 
 // ---- URL / parsing ----
@@ -190,11 +254,19 @@ export function validate(form: FormState): ValidationIssue[] {
     form.poll.enabled &&
     form.poll.question.trim().length > 0 &&
     form.poll.answers.some((a) => a.text.trim().length > 0);
-  if (!hasContent && !hasEmbeds && !hasPoll) {
+  const hasComponents = form.components.length > 0;
+  if (!hasContent && !hasEmbeds && !hasPoll && !hasComponents) {
     push(
       "error",
       "message",
-      "Message must contain content, an embed, or a poll."
+      "Message must contain content, an embed, a poll, or components."
+    );
+  }
+  if (form.componentsV2 && (hasContent || hasEmbeds || hasPoll)) {
+    push(
+      "error",
+      "components",
+      "Components V2 messages cannot contain content, embeds, or polls."
     );
   }
 
@@ -349,6 +421,122 @@ export function validate(form: FormState): ValidationIssue[] {
       );
   }
 
+  // Components
+  const actionRows = form.components.filter((c) => c.kind === "action_row");
+  if (actionRows.length > LIMITS.actionRowsPerMessage) {
+    push(
+      "error",
+      "components",
+      `Too many action rows: ${actionRows.length}/${LIMITS.actionRowsPerMessage}.`
+    );
+  }
+  const cv2Components = form.components.filter(
+    (c) => c.kind === "text_display" || c.kind === "separator"
+  );
+  if (cv2Components.length > 0 && !form.componentsV2) {
+    push(
+      "error",
+      "components",
+      "Text Display / Separator components require the Components V2 toggle."
+    );
+  }
+  if (form.components.length > LIMITS.componentsV2Total) {
+    push(
+      "error",
+      "components",
+      `Too many components: ${form.components.length}/${LIMITS.componentsV2Total}.`
+    );
+  }
+
+  form.components.forEach((c, i) => {
+    const p = `components[${i}]`;
+    if (c.kind === "action_row") {
+      if (c.buttons.length === 0)
+        push("warn", p, "Action row has no buttons.");
+      if (c.buttons.length > LIMITS.buttonsPerActionRow)
+        push(
+          "error",
+          p,
+          `Too many buttons: ${c.buttons.length}/${LIMITS.buttonsPerActionRow}.`
+        );
+      c.buttons.forEach((b, j) => {
+        const bp = `${p}.buttons[${j}]`;
+        if (!b.label && b.style !== "link")
+          push("warn", `${bp}.label`, "Button label is required.");
+        if (len(b.label) > LIMITS.buttonLabel)
+          push(
+            "error",
+            `${bp}.label`,
+            `Label ${len(b.label)}/${LIMITS.buttonLabel}.`
+          );
+        if (b.style === "link") {
+          if (!b.url)
+            push("error", `${bp}.url`, "Link button requires a URL.");
+          else if (!isLikelyHttpUrl(b.url))
+            push("warn", `${bp}.url`, "URL doesn't look valid.");
+        } else {
+          if (!b.customId)
+            push(
+              "error",
+              `${bp}.custom_id`,
+              "Non-link buttons require a custom_id."
+            );
+          if (len(b.customId) > LIMITS.buttonCustomId)
+            push(
+              "error",
+              `${bp}.custom_id`,
+              `custom_id ${len(b.customId)}/${LIMITS.buttonCustomId}.`
+            );
+          push(
+            "warn",
+            bp,
+            "Non-link buttons need an application-owned webhook to handle interactions."
+          );
+        }
+      });
+    }
+    if (c.kind === "text_display") {
+      if (!c.content.trim())
+        push("error", `${p}.content`, "Text Display cannot be empty.");
+      if (len(c.content) > LIMITS.textDisplayContent)
+        push(
+          "error",
+          `${p}.content`,
+          `Content ${len(c.content)}/${LIMITS.textDisplayContent}.`
+        );
+    }
+  });
+
+  return issues;
+}
+
+export interface AttachmentValidationIssue extends ValidationIssue {}
+
+export function validateAttachments(
+  attachments: FormAttachment[]
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (attachments.length > LIMITS.attachmentsMax)
+    issues.push({
+      level: "error",
+      path: "attachments",
+      message: `Too many files: ${attachments.length}/${LIMITS.attachmentsMax}.`,
+    });
+  const totalBytes = attachments.reduce((s, a) => s + a.file.size, 0);
+  if (totalBytes > LIMITS.attachmentTotalBytes)
+    issues.push({
+      level: "error",
+      path: "attachments",
+      message: `Total size ${(totalBytes / 1024 / 1024).toFixed(1)}MB exceeds 25MB.`,
+    });
+  attachments.forEach((a, i) => {
+    if (len(a.description) > LIMITS.attachmentDescription)
+      issues.push({
+        level: "error",
+        path: `attachments[${i}].description`,
+        message: `Description ${len(a.description)}/${LIMITS.attachmentDescription}.`,
+      });
+  });
   return issues;
 }
 
@@ -371,10 +559,46 @@ function clean<T extends Record<string, unknown>>(o: T): Partial<T> {
   return r as Partial<T>;
 }
 
-export function buildPayload(form: FormState): Record<string, unknown> {
+function buildComponents(form: FormState): unknown[] {
+  return form.components
+    .map((c) => {
+      if (c.kind === "action_row") {
+        const buttons = c.buttons.map((b) => {
+          const obj: Record<string, unknown> = {
+            type: COMPONENT_TYPES.BUTTON,
+            style: BUTTON_STYLES[b.style],
+            label: b.label || undefined,
+            disabled: b.disabled || undefined,
+          };
+          if (b.style === "link") obj.url = b.url || undefined;
+          else obj.custom_id = b.customId || undefined;
+          return clean(obj);
+        });
+        return { type: COMPONENT_TYPES.ACTION_ROW, components: buttons };
+      }
+      if (c.kind === "text_display") {
+        return { type: COMPONENT_TYPES.TEXT_DISPLAY, content: c.content };
+      }
+      if (c.kind === "separator") {
+        return {
+          type: COMPONENT_TYPES.SEPARATOR,
+          divider: c.divider,
+          spacing: c.spacing,
+        };
+      }
+      return null;
+    })
+    .filter((x) => x != null);
+}
+
+export function buildPayload(
+  form: FormState,
+  attachments: FormAttachment[] = []
+): Record<string, unknown> {
   const flags =
     (form.flagSuppressEmbeds ? FLAGS.SUPPRESS_EMBEDS : 0) |
-    (form.flagSuppressNotifications ? FLAGS.SUPPRESS_NOTIFICATIONS : 0);
+    (form.flagSuppressNotifications ? FLAGS.SUPPRESS_NOTIFICATIONS : 0) |
+    (form.componentsV2 ? FLAGS.IS_COMPONENTS_V2 : 0);
 
   const embeds = form.embeds.map((e) => {
     const colorInt = hexToInt(e.color);
@@ -425,20 +649,42 @@ export function buildPayload(form: FormState): Record<string, unknown> {
     };
   }
 
+  const components = buildComponents(form);
+
+  const attachmentsMeta = attachments.map((a, i) => ({
+    id: i,
+    filename: a.file.name,
+    description: a.description || undefined,
+  }));
+
   const payload = clean({
-    content: form.content,
+    content: form.componentsV2 ? "" : form.content,
     username: form.usernameOverride,
     avatar_url: form.avatarOverride,
     tts: form.tts || undefined,
     flags: flags || undefined,
     thread_name: form.threadName,
-    embeds: embeds.length ? embeds : undefined,
+    embeds: !form.componentsV2 && embeds.length ? embeds : undefined,
     allowed_mentions:
       Object.keys(allowedMentions).length > 0 ? allowedMentions : undefined,
-    poll,
+    poll: form.componentsV2 ? undefined : poll,
+    components: components.length ? components : undefined,
+    attachments: attachmentsMeta.length ? attachmentsMeta : undefined,
   });
 
   return payload;
+}
+
+export function buildMultipart(
+  payload: Record<string, unknown>,
+  attachments: FormAttachment[]
+): FormData {
+  const fd = new FormData();
+  fd.append("payload_json", JSON.stringify(payload));
+  attachments.forEach((a, i) => {
+    fd.append(`files[${i}]`, a.file, a.file.name);
+  });
+  return fd;
 }
 
 // ---- Error formatting ----

@@ -46,11 +46,13 @@ import EditorPane from "@/components/EditorPane.vue";
 import PreviewPane from "@/components/PreviewPane.vue";
 import { StoreKey, UiKey } from "@/lib/store";
 import {
+  buildMultipart,
   buildPayload,
   formatDiscordError,
   isSnowflake,
   parseWebhookUrl,
   validate,
+  validateAttachments,
 } from "@/lib/discord";
 
 export default defineComponent({
@@ -68,7 +70,10 @@ export default defineComponent({
     };
 
     const sending = ref(false);
-    const issues = computed(() => validate(store.form));
+    const issues = computed(() => [
+      ...validate(store.form),
+      ...validateAttachments(store.attachments.value),
+    ]);
     const errorIssues = computed(() =>
       issues.value.filter((i) => i.level === "error")
     );
@@ -94,7 +99,10 @@ export default defineComponent({
         });
         return;
       }
-      const errs = validate(store.form).filter((i) => i.level === "error");
+      const errs = [
+        ...validate(store.form),
+        ...validateAttachments(store.attachments.value),
+      ].filter((i) => i.level === "error");
       if (errs.length) {
         store.showToast({
           level: "error",
@@ -104,25 +112,38 @@ export default defineComponent({
         return;
       }
 
-      const payload = buildPayload(store.form);
+      const payload = buildPayload(store.form, store.attachments.value);
       const url = new URL(store.settings.webhookUrl);
       url.searchParams.set("wait", "true");
       if (store.form.threadId && isSnowflake(store.form.threadId)) {
         url.searchParams.set("thread_id", store.form.threadId);
       }
+      if (store.form.components.length > 0) {
+        url.searchParams.set("with_components", "true");
+      }
+
+      const hasFiles = store.attachments.value.length > 0;
+      const init: RequestInit = hasFiles
+        ? {
+            method: "POST",
+            body: buildMultipart(payload, store.attachments.value),
+          }
+        : {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          };
 
       sending.value = true;
       try {
-        const res = await fetch(url.toString(), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch(url.toString(), init);
         if (res.ok) {
           store.showToast({
             level: "success",
             title: t("toast.sendOk", "Message sent"),
           });
+          // Files are one-shot — clear after successful upload
+          if (hasFiles) store.clearAttachments();
         } else {
           let body: string[] = [];
           try {

@@ -102,6 +102,12 @@
       </div>
     </section>
 
+    <!-- Section: Components -->
+    <ComponentsSection />
+
+    <!-- Section: Attachments -->
+    <AttachmentsSection />
+
     <!-- Section: Poll -->
     <section class="card p-4 space-y-3">
       <div class="flex items-center justify-between">
@@ -167,17 +173,20 @@
 <script lang="ts">
 import { computed, defineComponent, inject } from "vue";
 import EmbedCard from "./EmbedCard.vue";
+import ComponentsSection from "./ComponentsSection.vue";
+import AttachmentsSection from "./AttachmentsSection.vue";
 import {
   LIMITS,
   isSnowflake,
   validate,
+  validateAttachments,
   embedsTotalCharCount,
 } from "@/lib/discord";
 import { StoreKey, UiKey, makeEmbed } from "@/lib/store";
 
 export default defineComponent({
   name: "EditorPane",
-  components: { EmbedCard },
+  components: { EmbedCard, ComponentsSection, AttachmentsSection },
   setup() {
     const store = inject(StoreKey)!;
     const ui = inject(UiKey, {} as Record<string, any>);
@@ -236,7 +245,10 @@ export default defineComponent({
       return "";
     });
 
-    const issues = computed(() => validate(form));
+    const issues = computed(() => [
+      ...validate(form),
+      ...validateAttachments(store.attachments.value),
+    ]);
 
     const addEmbed = () => {
       if (form.embeds.length >= LIMITS.embedsPerMessage) return;
