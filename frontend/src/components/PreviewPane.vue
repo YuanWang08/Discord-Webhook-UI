@@ -89,7 +89,7 @@
               class="rounded border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-[#2b2d31]"
             >
               <img v-if="isImage(a.file)" :src="urlFor(a.id, a.file)" class="w-full max-h-48 object-cover" alt="" />
-              <div v-else class="p-3 flex items-center gap-2 text-[13px]">
+              <div v-else class="p-3 flex items-center gap-2 text-[13px]" :title="a.file.name">
                 <svg class="w-5 h-5 shrink-0 text-zinc-400" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a2 2 0 00-2 2v12a2 2 0 002 2h6a2 2 0 002-2V7.414A2 2 0 0016.414 6L13 2.586A2 2 0 0011.586 2H9z"/></svg>
                 <div class="min-w-0">
                   <div class="truncate">{{ a.file.name }}</div>

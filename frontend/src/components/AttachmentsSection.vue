@@ -55,8 +55,8 @@
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex items-baseline justify-between gap-2">
-            <span class="text-sm font-medium truncate">{{ a.file.name }}</span>
-            <span class="text-xs text-zinc-500 shrink-0">{{ formatBytes(a.file.size) }}</span>
+            <span class="text-sm font-medium truncate" :title="a.file.name">{{ a.file.name }}</span>
+            <span class="text-xs text-zinc-500 shrink-0" :title="`${a.file.size.toLocaleString()} bytes`">{{ formatBytes(a.file.size) }}</span>
           </div>
           <input
             class="field-input mt-1.5 text-xs"

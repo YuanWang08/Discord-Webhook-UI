@@ -22,6 +22,7 @@
         <button
           class="btn-primary min-w-[140px] justify-center"
           :disabled="sending || !canSend"
+          :title="canSend ? `${t('send.button', 'Send Webhook')} (${shortcutLabel})` : ''"
           @click="onSend"
         >
           <svg v-if="sending" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -29,6 +30,7 @@
             <path d="M22 12a10 10 0 01-10 10" stroke="currentColor" stroke-width="3" class="opacity-75"></path>
           </svg>
           {{ sending ? t("send.sending", "Sending…") : t("send.button", "Send Webhook") }}
+          <kbd v-if="!sending && canSend" class="ml-1 hidden sm:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/15 border border-white/20">{{ shortcutLabel }}</kbd>
         </button>
       </div>
     </div>
@@ -41,7 +43,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, inject, ref } from "vue";
+import { computed, defineComponent, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import EditorPane from "@/components/EditorPane.vue";
 import PreviewPane from "@/components/PreviewPane.vue";
 import { StoreKey, UiKey } from "@/lib/store";
@@ -174,6 +176,21 @@ export default defineComponent({
       }
     };
 
+    const isMac =
+      typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+    const shortcutLabel = isMac ? "⌘+Enter" : "Ctrl+Enter";
+
+    const onKeydown = (e: KeyboardEvent) => {
+      if (e.key !== "Enter") return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (!canSend.value) return;
+      e.preventDefault();
+      onSend();
+    };
+    onMounted(() => window.addEventListener("keydown", onKeydown));
+    onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
+
     return {
       t,
       sending,
@@ -181,6 +198,7 @@ export default defineComponent({
       hasWebhookUrl,
       canSend,
       onSend,
+      shortcutLabel,
     };
   },
 });
